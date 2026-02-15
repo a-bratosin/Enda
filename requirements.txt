@@ -1,0 +1,4 @@
+kokoro
+soundfile
+torch
+fastapi
