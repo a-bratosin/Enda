@@ -1,4 +1,4 @@
 kokoro
 soundfile
-torch
 fastapi
+IPython
