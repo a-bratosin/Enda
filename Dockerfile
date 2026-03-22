@@ -1,8 +1,10 @@
 # Stage 1: Build the Rust Axum Server
-FROM rust:1.75-slim AS builder
+FROM rust:slim AS builder
 
 WORKDIR /build
 
+# Install OpenSSL development dependencies
+RUN apt-get update && apt-get install -y pkg-config libssl-dev
 # Copy the Rust project
 COPY axum-frontend ./axum-frontend/
 
