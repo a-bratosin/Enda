@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TTS Gateway</title>
+    <style>
+        body { font-family: system-ui, sans-serif; max-width: 600px; margin: 40px auto; padding: 0 20px; }
+        .form-group { margin-bottom: 15px; }
+        label { display: block; font-weight: bold; margin-bottom: 5px; }
+        input, textarea { width: 100%; padding: 8px; box-sizing: border-box; }
+        button { padding: 10px 15px; background-color: #007BFF; color: white; border: none; cursor: pointer; }
+        button:disabled { background-color: #ccc; }
+        #progress-container { margin-top: 20px; padding: 15px; background: #f4f4f4; display: none; }
+        #audio-container { margin-top: 20px; }
+    </style>
+</head>
+<body>
+
+    <h2>Text to Speech</h2>
+    <p>Session ID: <code id="session-id">{{SESSION_ID}}</code></p>
+
+    <div class="form-group">
+        <label>Text to Convert *</label>
+        <textarea id="text" rows="5" required></textarea>
+    </div>
+
+    <div class="form-group">
+        <label>Output Filename *</label>
+        <input type="text" id="filename" placeholder="my_audio_file" required>
+    </div>
+
+    <div class="form-group">
+        <label>Sample Rate (optional)</label>
+        <input type="number" id="sample_rate" placeholder="24000">
+    </div>
+
+    <div class="form-group">
+        <label>Audio Speed (optional)</label>
+        <input type="number" step="0.1" id="audio_speed" placeholder="1.0">
+    </div>
+
+    <button id="submit-btn" onclick="startJob()">Generate Audio</button>
+
+    <div id="progress-container">
+        <div id="status-text">Starting...</div>
+        <progress id="progress-bar" value="0" max="100" style="width: 100%;"></progress>
+    </div>
+
+    <div id="audio-container"></div>
+
+    <script>
+        const sessionId = document.getElementById('session-id').innerText;
+        let pollInterval;
+
+        async function startJob() {
+            const text = document.getElementById('text').value;
+            const filename = document.getElementById('filename').value;
+            const sampleRateRaw = document.getElementById('sample_rate').value;
+            const audioSpeedRaw = document.getElementById('audio_speed').value;
+
+            if (!text || !filename) {
+                alert("Text and Filename are required.");
+                return;
+            }
+
+            const payload = {
+                session_id: sessionId,
+                text: text,
+                filename: filename,
+                sample_rate: sampleRateRaw ? parseInt(sampleRateRaw) : null,
+                audio_speed: audioSpeedRaw ? parseFloat(audioSpeedRaw) : null
+            };
+
+            document.getElementById('submit-btn').disabled = true;
+            document.getElementById('progress-container').style.display = 'block';
+            document.getElementById('audio-container').innerHTML = '';
+
+            try {
+                const response = await fetch('/api/generate', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+
+                if (!response.ok) throw new Error("Failed to start job");
+
+                const data = await response.json();
+                pollStatus(data.job_id);
+
+            } catch (error) {
+                document.getElementById('status-text').innerText = "Error submitting job.";
+                document.getElementById('submit-btn').disabled = false;
+            }
+        }
+
+        function pollStatus(jobId) {
+            pollInterval = setInterval(async () => {
+                try {
+                    const response = await fetch(`/api/status/${sessionId}/${jobId}`);
+                    const data = await response.json();
+
+                    document.getElementById('status-text').innerText = `Status: ${data.status} (${data.processed_chunks}/${data.total_chunks} chunks)`;
+                    document.getElementById('progress-bar').value = data.progress;
+
+                    if (data.status === 'complete') {
+                        clearInterval(pollInterval);
+                        document.getElementById('submit-btn').disabled = false;
+                        
+                        // Construct the path to the output audio file
+                        const audioPath = `/out/${sessionId}/${jobId}/${data.output_path}`;
+                        
+                        document.getElementById('audio-container').innerHTML = `
+                            <h4>Result:</h4>
+                            <audio controls src="${audioPath}"></audio>
+                        `;
+                    } else if (data.status === 'error' || data.status === 'error_reading_file') {
+                        clearInterval(pollInterval);
+                        document.getElementById('submit-btn').disabled = false;
+                    }
+
+                } catch (error) {
+                    console.error("Polling error:", error);
+                }
+            }, 1000); // Poll every 1 second
+        }
+    </script>
+</body>
+</html>

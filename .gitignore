@@ -1,2 +1,4 @@
 .kokoro-venv/*
 __pycache__/*
+out/*
+axum-frontend/target/*
